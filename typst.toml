@@ -1,12 +1,12 @@
 [package]
-name = "touying-simpl-sjtu"
-version = "0.1.1"
+name = "touying-simpl-xjtu"
+version = "0.1.0"
 entrypoint = "lib.typ"
-authors = ["tzhtaylor"]
+exclude = [".local", "examples", ".github", "scripts", "*.pdf"]
+authors = ["MikanAffine"]
 license = "MIT"
-description = "上海交通大学 Touying 幻灯片主题 (Touying Slide Theme for SJTU)"
-repository = "https://github.com/sjtug/touying-sjtu"
-keywords = ["touying", "slide", "sjtu"]
+description = "Unofficial Touying slides for Xi’an Jiaotong University."
+keywords = ["touying", "slides", "xjtu", "西安交通大学", "Xi’an Jiaotong University"]
 categories = ["presentation"]
 
 [template]

@@ -7,38 +7,127 @@
 #let fletcher-diagram = touying-reducer.with(reduce: fletcher.diagram, cover: fletcher.hide)
 
 #set text(lang: "zh")
-#show: sjtu-theme.with(
+#show: xjtu-theme.with(
+  palette: "red",
+  campus: "gate",
+  campus-opacity: 15%,
+  alpha: 40%,
+  mini-slides: (display-section: true, display-subsection: true, linebreaks: false),
+  sidebar: (width: 14em, numbered: true, paged: true, filled: true, indent: .6em),
+  footer-right: context [#utils.slide-counter.display() / #utils.last-slide-number],
   aspect-ratio: "16-9",
   footer: self => self.info.institution,
   navigation: "mini-slides",
+  config-common(
+    // 主题默认输出讲义。此处保留分步动画，用于演示每一步的效果。
+    handout: false,
+    show-notes-on-second-screen: if sys.inputs.at("notes", default: "") == "right" { right } else { none },
+  ),
   config-info(
-    title: [Typst Slide Theme for SJTU Based on Touying],
-    subtitle: [基于 Touying 的上海交通大学 Typst 幻灯片模板],
-    author: [SJTUG],
+    title: [西安交通大学演示文稿],
+    subtitle: [Touying for XJTU],
+    author: [汇报人],
     date: datetime.today(),
-    institution: [上海交通大学],
+    institution: [西安交通大学],
   ),
 )
 
+// 每一页都复用同一份汇报信息，仅覆盖本页的配色与背景。
+#let blue-library = xjtu-style(palette: "blue", campus: "library")
+#let red-library = xjtu-style(campus: "library")
+#let blue-gate = xjtu-style(palette: "blue")
+
 #title-slide()
+#title-slide(config: blue-library, extra: [钱学森图书馆 · 蓝色线稿])
+#title-slide-solid(config: red-library, subtitle: [钱学森图书馆 · 红色封面])
+#title-slide-solid(config: blue-gate, subtitle: [交通大学校门 · 蓝色封面])
 
-#title-slide-red()
+#outline-slide(title: [主题功能一览])
 
-#outline-slide()
+= 封面与导航
 
-= Typst 与 Touying
+== 搭配校色与校园线稿
 
-== Typst
+#slide(composer: (1fr, 1fr))[
+  *整份文稿*
 
-Typst 是一门新的基于标记的排版系统，它强大且易于学习。本演示文稿不详细介绍 Typst 的使用，你可以在 Typst 的#link("https://typst.app/docs")[文档]中找到更多信息。
+  在 `xjtu-theme.with` 中选择配色和建筑。浅色封面的线稿默认不透明度为 15%。
 
-== Touying
+  ```typ
+  palette: "red",
+  campus: "gate",
+  campus-opacity: 15%,
+  ```
+][
+  *单页切换*
 
-Touying 是为 Typst 开发的幻灯片/演示文稿包。Touying 也类似于 LaTeX 的 Beamer，但是得益于 Typst，你可以拥有更快的渲染速度与更简洁的语法。你可以在 Touying 的#link("https://touying-typ.github.io/touying/zh/docs/intro")[文档]中详细了解 Touying。
+  `xjtu-style` 可以单独设置封面或结束页。切换后，下一页继续使用全局配置。
 
-Touying 取自中文里的「投影」，在英文中意为 project。相较而言，LaTeX 中的 beamer 就是德文的投影仪的意思。@thelegendofjiang
+  ```typ
+  #title-slide(config: xjtu-style(
+    palette: "blue",
+    campus: "library",
+  ))
+  ```
+]
 
-= Touying 幻灯片动画
+== 顶部导航
+
+#slide(config: utils.merge-dicts(blue-gate, config-store(
+  mini-slides: (display-section: true, display-subsection: true, linebreaks: false, short-heading: false),
+  footer: [西安交通大学 · 主题示例],
+  footer-right: self => [顶部导航],
+  alpha: 55%,
+)))[
+  #alert[当前章节]在页顶高亮。点击章节标题跳转至分节页，点击圆点跳转至对应内容页。
+
+  ```typ
+  navigation: "mini-slides",
+  mini-slides: (display-section: true, display-subsection: true),
+  alpha: 55%,
+  ```
+
+  本页还覆盖了左右页脚。可将 `footer` 和 `footer-right` 设为文字或函数。
+]
+
+== 侧栏导航
+
+#slide(config: config-store(navigation: "sidebar"))[
+  #text(size: 1.35em, weight: "bold")[侧栏导航]
+
+  侧栏显示章节和所在页码。长标题可用 `width` 留出更多空间。
+
+  ```typ
+  navigation: "sidebar",
+  sidebar: (
+    width: 14em, filled: true,
+    numbered: true, paged: true,
+  ),
+  ```
+]
+
+== 隐藏导航
+
+#slide(
+  config: config-store(navigation: none, subslide-preamble: self => block(above: 0pt)[*本页导语*]),
+  setting: body => { set par(justify: false); body },
+)[
+  使用 `navigation: none` 隐藏章节导航，同时保留标题和页脚。
+
+  通过 `subslide-preamble` 可以给每个子页加上导语。
+  `setting` 用于设置当前页的排版规则。
+
+  #pause
+  #alert[再次点击]后，新内容出现，导语仍留在原处。
+]
+
+#focus-slide[
+  #text(weight: "bold")[重点页]
+
+  用 `#focus-slide` 单独呈现一个结论。
+]
+
+= 分步动画
 
 == 简单动画
 
@@ -53,7 +142,7 @@ Touying 取自中文里的「投影」，在英文中意为 project。相较而�
 同时，#pause 我们可以使用 ```typ #meanwhile``` 来 #pause 显示同时其他内容。
 
 #speaker-note[
-  使用 ```typ config-common(show-notes-on-second-screen: right)``` 来启用演讲提示，否则将不会显示。
+  先展示上面的第一句，再演示两段内容如何同步出现。
 ]
 
 == 复杂动画 - Mark-Style
@@ -104,7 +193,7 @@ Touying 取自中文里的「投影」，在英文中意为 project。相较而�
 
 通过因式分解，我们得到了结果。
 
-= 与其他 Typst 包集成
+= 图形与流程图
 
 == CeTZ 动画
 
@@ -147,14 +236,7 @@ Touying 取自中文里的「投影」，在英文中意为 project。相较而�
   edge((0, 0), (2, 0), `close()`, "-|>", bend: -40deg),
 )
 
-== 其他例子
-
-=== Pinit, MiTeX, Codly, Ctheorems...
-
-Touying 社区正在探索与更多 Typst 包的集成，详细情况可查阅#link("https://touying-typ.github.io/zh/docs/category/package-integration/")[文档]。
-
-
-= 其他功能
+= 布局与附录
 
 == 双栏布局
 
@@ -222,13 +304,14 @@ Touying 社区正在探索与更多 Typst 包的集成，详细情况可查阅#l
 == 附注 <touying:unoutlined>
 
 #slide[
-  - 您可以使用：
+  - 在仓库根目录编译基础模板
     ```sh
-    typst init @preview/touying-simpl-sjtu
+    typst compile --root . template/main.typ
     ```
-    来创建基于本模板的演示文稿项目。
+  - 编译示例时加上 `--input notes=right` 可在右侧查看演讲备注。
 
-  - 本模板仓库位于 #link("https://github.com/sjtug/touying-sjtu")，欢迎关注与贡献。
+  - 本模板改编自 #link("https://github.com/sjtug/touying-sjtu")。
+  - 使用 `@touying` 插入引用，下一页会列出对应的文献。@touying
 ]
 
 == 参考文献 <touying:unoutlined>
@@ -239,13 +322,13 @@ Touying 社区正在探索与更多 Typst 包的集成，详细情况可查阅#l
 
 == 结束页 <touying:unoutlined>
 
-#end-slide[
+#end-slide(config: blue-library)[
   感谢聆听
 
-  Thanks for Listening!
+  Thanks for your attention!
 ]
 
-#end-slide-red[
+#end-slide-solid[
   感谢聆听
 
   Thanks for Listening!

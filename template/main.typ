@@ -1,13 +1,18 @@
 #import "@preview/touying:0.6.1": *
 #import "../lib.typ": *
 
-#show: sjtu-theme.with(config-info(
-  title: [Touying for SJTU: Customize Your Slide Title Here],
-  subtitle: [Customize Your Slide Subtitle Here],
-  author: [SJTUG],
-  date: datetime.today(),
-  institution: [Shanghai Jiao Tong University],
-))
+#show: xjtu-theme.with(
+  palette: "red", // 或 "blue"
+  campus: "gate", // 或 "library"
+  campus-opacity: 15%,
+  config-info(
+    title: [西安交通大学演示文稿],
+    subtitle: [Touying for XJTU],
+    author: [汇报人],
+    date: datetime.today(),
+    institution: [西安交通大学],
+  ),
+)
 
 #title-slide()
 
@@ -64,5 +69,5 @@ Slide content.
 == End <touying:unoutlined>
 
 #end-slide[
-  Thanks for Listening!
+  感谢聆听
 ]

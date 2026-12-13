@@ -119,14 +119,6 @@
   }
 )
 
-#let _get-last-heading-depth(current-headings) = {
-  if current-headings != () {
-    current-headings.at(-1).depth
-  } else {
-    0
-  }
-}
-
 #let _get-last-heading-label(current-headings) = {
   if current-headings != () {
     if current-headings.at(-1).has("label") {
@@ -135,29 +127,96 @@
   }
 }
 
-#let sjtu-header(self) = {
-  let last-heading-depth = _get-last-heading-depth(self.headings)
-  let last-heading-label = _get-last-heading-label(self.headings)
+// The two rows in the university's 2508 × 1410 VI sheet share the same geometry.
+#let _palettes = (
+  red: (primary: rgb("#B12923"), solid: rgb("#701E2B"), row: 0, suffix: "-red"),
+  blue: (primary: rgb("#00467F"), solid: rgb("#00467F"), row: 553, suffix: ""),
+)
+
+/// Use as a slide's config to preview another palette or campus.
+#let xjtu-style(palette: "red", campus: "gate") = {
+  assert(palette in _palettes, message: "palette must be red or blue")
+  assert(campus in ("gate", "library"), message: "campus must be gate or library")
+  utils.merge-dicts(
+    config-colors(primary: _palettes.at(palette).primary),
+    config-store(palette: palette, campus: campus),
+  )
+}
+
+#let _mark-part(x, y, w, h, scale) = box(width: w * scale, height: h * scale, clip: true, {
+  place(top + left, dx: -x * scale, dy: -y * scale,
+    image("vi/xjtu-marks.png", width: 2508 * scale, height: 1410 * scale))
+})
+
+#let _horizontal-logo(self) = layout(size => {
+  let unit = calc.min(size.width / 4283, size.height / 1408)
+  let row = _palettes.at(self.store.palette).row
+  box(width: 4283 * unit, height: 1408 * unit, align(center + horizon,
+    _mark-part(0, row, 1133, 303, 3.45 * unit)))
+})
+
+#let _vertical-logo(self) = layout(size => {
+  let unit = size.width / 3567
+  let row = _palettes.at(self.store.palette).row
+  box(width: 3567 * unit, height: 2500 * unit, {
+    place(top + center, dy: 155 * unit, _mark-part(0, row, 303, 303, 4 * unit))
+    place(top + center, dy: 1510 * unit, _mark-part(351, row + 25, 782, 253, 3.35 * unit))
+  })
+})
+
+#let _skyline(self, height) = image(
+  bytes(read("vi/xjtu-skyline.svg").replace("#00467f", self.colors.primary.to-hex())),
+  format: "svg", height: height,
+)
+
+// Keep the panorama at its natural aspect ratio within the slide canvas.
+#let _campus-background(self, solid: false) = {
+  let width = if self.show-notes-on-second-screen == right { 50% } else { 100% }
+  let file = "vi/" + self.store.campus + _palettes.at(self.store.palette).suffix + ".png"
+  align(left + (if solid { top } else { bottom }), box(width: width, {
+    image(file, width: 100%)
+    place(left + bottom, rect(width: 100%, height: 100%, stroke: none,
+      fill: white.transparentize(if solid { 72% } else { self.store.campus-opacity })))
+  }))
+}
+
+// Touying's default formatter reads the original number and body. Returning
+// the heading element itself would insert a new counted heading in the header.
+#let _header-title(self, section: false) = {
+  let hidden = _get-last-heading-label(self.headings) == "touying:hidden"
+  let depth = if hidden and not section { self.slide-level - 1 } else { self.slide-level }
+  align(left + horizon, text(
+    size: if section { 1.9em } else { 1.4em },
+    weight: "bold",
+    // KaiTi has no separate bold face on Windows.
+    stroke: if section { none } else { .018em + self.colors.primary },
+    fill: self.colors.primary,
+    utils.display-current-heading(depth: depth),
+  ))
+}
+
+#let xjtu-header(self) = {
   if self.store.navigation == "sidebar" {
-    place(right + top, {
-      v(4em)
-      show: block.with(width: self.store.sidebar.width, inset: (x: 1em))
-      set align(left)
-      set par(justify: false)
-      set text(size: .9em)
-      components.custom-progressive-outline(
-        self: self,
-        level: auto,
-        alpha: self.store.alpha,
-        text-fill: (self.colors.primary, self.colors.neutral-darkest),
-        text-size: (1em, .9em),
-        vspace: (-.2em,),
-        indent: (0em, self.store.sidebar.at("indent", default: .5em)),
-        fill: (self.store.sidebar.at("fill", default: _typst-builtin-repeat[.]),),
-        filled: (self.store.sidebar.at("filled", default: false),),
-        paged: (self.store.sidebar.at("paged", default: false),),
-        short-heading: self.store.sidebar.at("short-heading", default: true),
-      )
+    place(left + top, dy: 3em, context {
+      let nav = self.store.sidebar
+      let sections = query(heading.where(level: 1)).filter(h => h.outlined != false)
+      let current = sections.filter(h => h.location().page() <= here().page()).len()
+      box(width: nav.width, height: 22em, inset: (left: .5em + nav.indent, right: 1.5em), {
+        set par(justify: false, leading: .55em)
+        set text(size: .85em)
+        for (i, hd) in sections.enumerate() {
+          let color = self.colors.primary
+          if i + 1 != current { color = utils.update-alpha(color, self.store.alpha) }
+          block(width: 100%, below: .7em, text(fill: color, link(hd.location(), {
+            if nav.numbered { str(i + 1) + ". " }
+            if nav.short-heading { utils.short-heading(self: self, hd) } else { hd.body }
+            if nav.at("paged", default: false) {
+              box(width: 1fr, inset: (x: .3em), if nav.filled { nav.at("fill", default: _typst-builtin-repeat[.]) })
+              str(counter(page).at(hd.location()).first())
+            }
+          })))
+        }
+      })
     })
   } else if self.store.navigation == "mini-slides" {
     mini-slides(
@@ -171,18 +230,12 @@
     )
     grid(
       inset: (x: 1.9em),
-      rows: (1fr, 2fr),
-      row-gutter: 5%,
+      rows: (auto, auto),
+      row-gutter: .5em,
       grid(
         columns: (75%, 25%),
-        [
-          #set text(size: 16pt)
-          #align(left + horizon, utils.display-current-heading(
-            depth: if last-heading-label == "touying:hidden" { self.slide-level - 1 } else { self.slide-level },
-            style: none,
-          ))
-        ],
-        align(right + horizon, image("vi/sjtu-vi-sjtugate.png", height: 0.9cm)),
+        _header-title(self),
+        align(right + horizon, _skyline(self, 0.9cm)),
       ),
       align(center + top, line(length: 100%, stroke: (paint: self.colors.primary, thickness: 1.5pt))),
     )
@@ -193,13 +246,7 @@
       row-gutter: 15%,
       grid(
         columns: (75%, 25%),
-        [
-          #set text(size: 16pt)
-          #align(left + horizon, utils.display-current-heading(
-            depth: if last-heading-label == "touying:hidden" { self.slide-level - 1 } else { self.slide-level },
-            style: none,
-          ))
-        ],
+        _header-title(self),
       ),
       align(center + horizon, line(length: 100%, stroke: (paint: self.colors.primary, thickness: 1.5pt))),
       v(1em),
@@ -207,7 +254,7 @@
   }
 }
 
-#let sjtu-footer(self) = {
+#let xjtu-footer(self) = {
   set align(bottom)
   set text(size: if self.appendix { 0em } else { 0.8em })
   show: pad.with(.5em)
@@ -254,11 +301,21 @@
   composer: auto,
   ..bodies,
 ) = touying-slide-wrapper(self => {
+  self = utils.merge-dicts(self, config)
+  let margin = if self.store.navigation == "sidebar" {
+    (left: self.store.sidebar.width, right: 2em, top: 3em, bottom: 3em)
+  } else if self.store.navigation == none {
+    (x: 2em, top: 5em, bottom: 3em)
+  } else {
+    (x: self.store.mini-slides.x, top: self.store.mini-slides.height, bottom: 3em)
+  }
   let self = utils.merge-dicts(
     self,
-    config-page(header: sjtu-header, footer: sjtu-footer, margin: (x: 1.25cm)),
+    config-page(header: xjtu-header, footer: xjtu-footer, margin: margin),
     config-common(subslide-preamble: self.store.subslide-preamble),
   )
+  // Resolve heading colors after the slide's palette override.
+  show heading: set text(size: 1.1em, fill: self.colors.primary)
   touying-slide(self: self, config: config, repeat: repeat, setting: setting, composer: composer, ..bodies)
 })
 
@@ -268,10 +325,10 @@
 /// Example:
 ///
 /// ```typst
-/// #show: sjtu-theme.with(
+/// #show: xjtu-theme.with(
 ///   config-info(
 ///     title: [Title],
-///     logo: emoji.city,
+///     institution: [西安交通大学],
 ///   ),
 /// )
 ///
@@ -286,16 +343,16 @@
   extra: none,
   ..args,
 ) = touying-slide-wrapper(self => {
-  self = utils.merge-dicts(self, config, config-common(freeze-slide-counter: true), config-page(
-    header: align(right + horizon, block(inset: (right: 0.3em, top: 0.3em), image("vi/sjtu-vi-logo.png"))),
+  self = utils.merge-dicts(self, config)
+  self = utils.merge-dicts(self, config-common(freeze-slide-counter: true), config-page(
+    header: align(right + horizon, block(inset: (right: 0.3em, top: 0.3em), _horizontal-logo(self))),
     margin: (top: 3.5em, bottom: 1.5em, x: 2em),
   ))
   let info = self.info + args.named()
   let body = {
     set par(leading: 1.6em)
     set align(center + horizon)
-    set page(background: align(left + bottom, image("vi/sjtu-vi-sjtubg.png", width: if self.show-notes-on-second-screen
-      == right { 50% } else { 100% })))
+    set page(background: _campus-background(self))
     block(width: 100%, inset: 3em, {
       v(0.2fr)
       block(
@@ -342,7 +399,7 @@
   touying-slide(self: self, body)
 })
 
-#let title-slide-red(
+#let title-slide-solid(
   config: (:),
   extra: none,
   ..args,
@@ -356,10 +413,10 @@
   let body = {
     set par(leading: 1.6em)
     set align(left + bottom)
-    set page(background: align(left, image("vi/sjtu-vi-sjtuphoto.jpg")))
+    set page(background: _campus-background(self, solid: true))
     line(length: 100%, stroke: (paint: self.colors.neutral-light, thickness: 1.5pt))
     v(-1.15em)
-    block(fill: self.colors.primary, width: 100%, {
+    block(fill: _palettes.at(self.store.palette).solid, width: 100%, {
       block(
         inset: (y: 1.6em, x: 3em),
         text(
@@ -394,9 +451,10 @@
           if info.institution != none {
             block(inset: (x: 3.4em), spacing: 0.8em, info.institution)
           }
+          if extra != none { block(inset: (x: 3.4em), extra) }
           v(0.5em)
         }),
-        align(right, block(inset: (x: 2em), image("vi/sjtu-vi-logo-white.png"))),
+        align(right, block(inset: (x: 2em), image("vi/xjtu-white.png"))),
       )
       v(2em)
     })
@@ -411,7 +469,8 @@
 ///
 /// - title (string): The title of the slide. Default is `utils.i18n-outline-title`.
 #let outline-slide(config: (:), title: utils.i18n-outline-title, ..args) = touying-slide-wrapper(self => {
-  self = utils.merge-dicts(self, config-common(freeze-slide-counter: true), config-page(footer: sjtu-footer, margin: (
+  self = utils.merge-dicts(self, config)
+  self = utils.merge-dicts(self, config-common(freeze-slide-counter: true), config-page(footer: xjtu-footer, margin: (
     top: 3em,
   )))
   touying-slide(self: self, config: config, components.adaptive-columns(
@@ -489,25 +548,14 @@
         })
       } else {
         col.push({
+          // A subsection can include several slides. List the heading just once.
           while slides.len() > 0 and slides.at(0).location().page() < next-page {
-            let slide = slides.remove(0)
-            if display-subsection {
-              if hd.level == 2 {
-                let next-slide-page = if slides.len() > 0 {
-                  slides.at(0).location().page()
-                } else {
-                  calc.inf
-                }
-                if slide.location().page() <= current-page {
-                  [#link(slide.location(), text(
-                    size: .7em,
-                    v(0em) + box(height: 0.8em, sym.circle.filled) + "  " + hd.body,
-                  ))]
-                } else {
-                  [#link(slide.location(), text(size: .7em, v(0em) + box(height: 0.8em, sym.circle) + "  " + hd.body))]
-                }
-              }
-            }
+            let _ = slides.remove(0)
+          }
+          if display-subsection {
+            let dot = if hd.location().page() <= current-page { sym.circle.filled } else { sym.circle }
+            let title = if short-heading { utils.short-heading(self: self, hd) } else { hd.body }
+            link(hd.location(), text(size: .7em, v(0em) + box(height: .8em, dot) + "  " + title))
           }
           if display-subsection and linebreaks {
             linebreak()
@@ -551,6 +599,7 @@
 ///
 /// - body (array): The contents of the slide.
 #let new-section-slide(config: (:), title: utils.i18n-outline-title, ..args, body) = touying-slide-wrapper(self => {
+  self = utils.merge-dicts(self, config)
   self = utils.merge-dicts(self, config-page(
     header: grid(
       inset: (x: 1.9em),
@@ -558,13 +607,13 @@
       row-gutter: 15%,
       grid(
         columns: (1fr, 35%),
-        align(left + horizon, text(size: 1.9em, utils.display-current-heading(depth: self.slide-level, style: auto))),
-        align(right + horizon, image("vi/sjtu-vi-sjtugate.png", height: 1.5cm)),
+        _header-title(self, section: true),
+        align(right + horizon, _skyline(self, 1.5cm)),
       ),
       v(-2cm),
       align(center + horizon, line(length: 100%, stroke: (paint: self.colors.primary, thickness: 1.5pt))),
     ),
-    footer: sjtu-footer,
+    footer: xjtu-footer,
     margin: (top: 8cm, left: 0cm),
   ))
   touying-slide(self: self, config: config, components.adaptive-columns(text(
@@ -580,29 +629,6 @@
       linebreaks: false,
       short-heading: true,
     ),
-    // components.progressive-outline(
-    //   alpha: self.store.alpha,
-    //   title: none,
-    //   indent: 1em,
-    //   depth: self.slide-level,
-    //   transform: (cover: false, alpha: 60%, ..args, it) => if cover {
-    //     if it.level == 1 {
-    //       text(utils.update-alpha(text.fill, alpha), h(2em) + it.element.body + v(0em))
-    //     }
-    //   } else {
-    //     if it.level == 1 {
-    //       text(weight: "semibold", fill: self.colors.primary, h(1.8em) + it.element.body + v(0em))
-    //     } else {
-    //       text(
-    //         size: 0.8em,
-    //         weight: "semibold",
-    //         fill: self.colors.primary,
-    //         h(3em) + "-  " + it.element.body + v(0em),
-    //       )
-    //     }
-    //   },
-    //   ..args,
-    // ),
   )))
 })
 
@@ -613,8 +639,9 @@
 ///
 /// - config (dictionary): The configuration of the slide. You can use `config-xxx` to set the configuration of the slide. For more several configurations, you can use `utils.merge-dicts` to merge them.
 #let focus-slide(config: (:), body) = touying-slide-wrapper(self => {
+  self = utils.merge-dicts(self, config)
   self = utils.merge-dicts(self, config-common(freeze-slide-counter: true), config-page(
-    fill: self.colors.primary,
+    fill: _palettes.at(self.store.palette).solid,
     margin: 2em,
   ))
   set text(fill: self.colors.neutral-lightest, size: 1.5em)
@@ -624,34 +651,36 @@
 
 #let end-slide(config: (:), body) = touying-slide-wrapper(self => {
   self = utils.merge-dicts(
-    self,
+    self, config,
     config-common(freeze-slide-counter: true, new-section-slide-fn: none),
     config-page(
       margin: 2em,
     ),
   )
-  set text(fill: self.colors.primary, size: 1.65em, weight: "bold")
+  set text(fill: self.colors.primary, size: 1.65em, weight: "bold", hyphenate: false)
+  set par(justify: false, leading: .6em)
   let body = {
-    set page(background: align(left + bottom, image("vi/sjtu-vi-sjtubg.png", width: if self.show-notes-on-second-screen
-      == right { 50% } else { 100% })))
-    block(width: 80%, grid(
-      columns: (40%, 1fr),
-      column-gutter: 0pt,
-      image("vi/sjtu-vi-logo-ud.png"), body,
+    set page(background: _campus-background(self))
+    // Keep the logo at 32% of the available width and give the text 64%.
+    block(width: 96%, grid(
+      columns: (1fr, 2fr),
+      align: center + horizon,
+      _vertical-logo(self), body,
     ))
   }
   touying-slide(self: self, config: config, align(horizon + center, body))
 })
 
 
-#let end-slide-red(config: (:), body) = touying-slide-wrapper(self => {
+#let end-slide-solid(config: (:), body) = touying-slide-wrapper(self => {
+  self = utils.merge-dicts(self, config)
   self = utils.merge-dicts(self, config-common(freeze-slide-counter: true), config-page(
-    fill: self.colors.primary,
+    fill: _palettes.at(self.store.palette).solid,
     margin: 2em,
   ))
-  set text(fill: self.colors.primary, size: 1.75em, weight: "bold")
+  set text(fill: white, size: 1.75em, weight: "bold")
   let body = {
-    set page(background: align(left, image("vi/sjtu-vi-end.png")))
+    image("vi/xjtu-white.png", width: 23%)
     v(1fr)
     body
     v(1.25fr)
@@ -659,60 +688,16 @@
   touying-slide(self: self, config: config, align(top + center, body))
 })
 
-/// Touying sjtu theme.
-///
-/// Example:
-///
-/// ```typst
-/// #show: sjtu-theme.with(aspect-ratio: "16-9", config-colors(primary: blue))`
-/// ```
-///
-/// The default colors:
-///
-/// ```typ
-/// config-colors(
-///   neutral-darkest: rgb("#000000"),
-///   neutral-dark: rgb("#202020"),
-///   neutral-light: rgb("#f3f3f3"),
-///   neutral-lightest: rgb("#ffffff"),
-///   primary: rgb("#0c4842"),
-/// )
-/// ```
-///
-/// - aspect-ratio (string): The aspect ratio of the slides. Default is `16-9`.
-///
-/// - navigation (string): The navigation of the slides. You can choose from `"sidebar"`, `"mini-slides"`, and `none`. Default is `"sidebar"`.
-///
-/// - sidebar (dictionary): The configuration of the sidebar. You can set the width, filled, numbered, indent, and short-heading of the sidebar. Default is `(width: 10em, filled: false, numbered: false, indent: .5em, short-heading: true)`.
-///   - width (string): The width of the sidebar.
-///   - filled (boolean): Whether the outline in the sidebar is filled.
-///   - numbered (boolean): Whether the outline in the sidebar is numbered.
-///   - indent (length): The indent of the outline in the sidebar.
-///   - short-heading (boolean): Whether the outline in the sidebar is short.
-///
-/// - mini-slides (dictionary): The configuration of the mini-slides. You can set the height, x, display-section, display-subsection, and short-heading of the mini-slides. Default is `(height: 4em, x: 2em, display-section: false, display-subsection: true, linebreaks: true, short-heading: true)`.
-///   - height (length): The height of the mini-slides.
-///   - x (length): The x position of the mini-slides.
-///   - display-section (boolean): Whether the slides of sections are displayed in the mini-slides.
-///   - display-subsection (boolean): Whether the slides of subsections are displayed in the mini-slides.
-///   - linebreaks (boolean): Whether line breaks are in between links for sections and subsections in the mini-slides.
-///   - short-heading (boolean): Whether the mini-slides are short. Default is `true`.
-///
-/// - footer (content, function): The footer of the slides. Default is `none`.
-///
-/// - footer-right (content, function): The right part of the footer. Default is `context utils.slide-counter.display() + " / " + utils.last-slide-number`.
-///
-/// - primary (color): The primary color of the slides. Default is `rgb("#0c4842")`.
-///
-/// - alpha (fraction, float): The alpha of transparency. Default is `60%`.
-///
-/// - outline-title (content, function): The title of the outline. Default is `utils.i18n-outline-title`.
-///
-/// - subslide-preamble (content, function): The preamble of the subslide. Default is `self => block(text(1.2em, weight: "bold", fill: self.colors.primary, utils.display-current-heading(depth: self.slide-level)))`.
-#let sjtu-theme(
+/// XJTU theme. Use palette: "red" or "blue", campus: "gate" or "library".
+/// campus-opacity controls the linework on light covers and closing slides.
+/// navigation accepts "mini-slides", "sidebar", or none.
+#let xjtu-theme(
   aspect-ratio: "16-9",
   navigation: "mini-slides",
-  font: ("Libertinus Serif", "Noto Serif CJK SC"),
+  font: ("Fira Sans", "KaiTi"),
+  font-size: 20pt,
+  font-weight: "light",
+  math-font: "Fira Math",
   sidebar: (
     width: 10em,
     filled: false,
@@ -721,7 +706,7 @@
     short-heading: true,
   ),
   mini-slides: (
-    height: 4em,
+    height: 6em,
     x: 2em,
     display-section: false,
     display-subsection: true,
@@ -730,21 +715,26 @@
   ),
   footer: none,
   footer-right: context utils.slide-counter.display() + " / " + utils.last-slide-number,
-  primary: rgb("#C9141E"), //#A51F38
+  palette: "red",
+  campus: "gate",
+  campus-opacity: 15%,
   alpha: 40%,
   subslide-preamble: none,
   ..args,
   body,
 ) = {
+  assert(navigation in ("mini-slides", "sidebar", none), message: "unknown navigation mode")
+  let style = xjtu-style(palette: palette, campus: campus)
+  assert(0% <= campus-opacity and campus-opacity <= 100%, message: "campus-opacity must be 0% to 100%")
   sidebar = utils.merge-dicts(
     (width: 10em, filled: false, numbered: false, indent: .5em, short-heading: true),
     sidebar,
   )
   mini-slides = utils.merge-dicts(
-    (height: 4em, x: 2em, display-section: false, display-subsection: true, linebreaks: true, short-heading: true),
+    (height: 6em, x: 2em, display-section: false, display-subsection: true, linebreaks: false, short-heading: true),
     mini-slides,
   )
-  set text(size: 16pt)
+  set text(size: font-size, weight: font-weight)
   set par(justify: true, leading: 1.25em)
 
   set cite(style: "chicago-notes")
@@ -760,13 +750,15 @@
       (top: 5em, bottom: 2em, x: mini-slides.x)
     }),
     config-common(
+      handout: true,
+      slide-level: 2,
       slide-fn: slide,
       new-section-slide-fn: new-section-slide,
     ),
     config-methods(
       init: (self: none, body) => {
         set text(font: font)
-        show heading: set text(self.colors.primary)
+        show math.equation: set text(font: math-font)
         show outline.entry: set block(above: 1em)
 
         body
@@ -778,10 +770,10 @@
       neutral-dark: rgb("#202020"),
       neutral-light: rgb("#f3f3f3"),
       neutral-lightest: rgb("#ffffff"),
-      primary: primary,
     ),
-    // save the variables for later use
+    style,
     config-store(
+      campus-opacity: campus-opacity,
       navigation: navigation,
       sidebar: sidebar,
       mini-slides: mini-slides,
